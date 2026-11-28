@@ -171,10 +171,16 @@ export function listLessonDirs(classroom: string): string[] {
     ...fs.readdirSync(dir).filter((name) => !isStoredReview(name)),
     ...(isDir(reviews) ? fs.readdirSync(reviews).filter(isStoredReview) : []),
   ];
+  // Read the request file once, not once per directory entry.
+  const unfinished = new Set(
+    lessonRequests(classroom)
+      .filter((r) => r.status !== "done")
+      .map((r) => r.lesson),
+  );
   return names.filter(
     (name) =>
       isValidSlug(name) &&
-      !lessonRequests(classroom).some((r) => r.lesson === name && r.status !== "done") &&
+      !unfinished.has(name) &&
       !reserved.has(name) &&
       isDir(lessonDir(classroom, name)) &&
       resolveLessonHtml(lessonDir(classroom, name)) !== null,

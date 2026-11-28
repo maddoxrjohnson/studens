@@ -262,3 +262,65 @@ it("recovers a closed miss after the grade save and gives each missed card one c
   expect(store.listGrades("rust", session.lesson)).toHaveLength(2);
   await restored.stop();
 });
+
+it("does not rebuild a saved card correction on restart", async () => {
+  const session = startReview("rust", randomUUID(), "service").session;
+  completePreparedReview(session);
+  server.setHooks({
+    onAsk: () => {},
+    onFollowUp: () => {},
+    onQuizSubmit: () => {},
+    onReflect: () => {},
+  });
+  const missed = store.createSubmission({
+    classroom: "rust",
+    lesson: session.lesson,
+    quizId: "review",
+    quizTitle: "First card",
+    kind: "review",
+    answers: [
+      {
+        questionId: "r1",
+        type: "choice",
+        prompt: "Who releases it?",
+        value: "old",
+        label: "The old binding",
+        reviewOf: session.items[0].key,
+      },
+    ],
+  });
+  completeClosedSubmission(missed);
+  let turns = 0;
+  const run = async (_identity: unknown, prompt: string) => {
+    if (prompt.includes("Background private review refill"))
+      return refillPlan(refillRequests("rust").find((request) => request.status === "running")!);
+    turns++;
+    return { calls: [], message: "Who owns it now?", learning_record: "", notes_markdown: "" };
+  };
+  const teacher = new TeacherService(run);
+  teacher.attach("rust", "codex");
+  await teacher.idle();
+  await teacher.stop();
+  expect(turns).toBe(1);
+  // Probe, not a reachable state: the server refuses a second attempt at a graded card.
+  // A later attempt makes re-validation throw, so restore() only passes if it skips the saved request.
+  writeGradedAttempt({
+    lesson: session.lesson,
+    quizId: "review",
+    kind: "review",
+    at: Date.now() + 1000,
+    answers: [termAnswer("r1", "owner", { reviewOf: session.items[0].key })],
+    correct: { r1: true },
+  });
+  const restored = new TeacherService(run);
+  expect(() => restored.restore()).not.toThrow();
+  await restored.idle();
+  expect(turns).toBe(1);
+  const requests = readTeacherState("rust")!.requests.filter(
+    (request) => request.kind === "resume",
+  );
+  expect(requests.map((request) => [request.target, request.status])).toEqual([
+    [missed.id, "done"],
+  ]);
+  await restored.stop();
+});

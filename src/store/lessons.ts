@@ -12,8 +12,9 @@ import { latestGrades, listSubmissions } from "./quiz-history.ts";
 
 export function listLessons(classroom: string): Lesson[] {
   if (!isValidSlug(classroom)) return [];
+  // listLessonDirs already hides lessons with unfinished requests.
   const lessons = listLessonDirs(classroom)
-    .map((name) => readLesson(classroom, name))
+    .map((name) => readListedLesson(classroom, name))
     .filter((l): l is Lesson => l !== null);
 
   return lessons.sort((a, b) => {
@@ -29,6 +30,10 @@ export function readLesson(classroom: string, lesson: string): Lesson | null {
   if (!isValidSlug(classroom) || !isValidSlug(lesson)) return null;
   if (lessonRequests(classroom).some((r) => r.lesson === lesson && r.status !== "done"))
     return null;
+  return readListedLesson(classroom, lesson);
+}
+
+function readListedLesson(classroom: string, lesson: string): Lesson | null {
   const dir = lessonDir(classroom, lesson);
   const htmlPath = resolveLessonHtml(dir);
   if (!htmlPath) return null;
