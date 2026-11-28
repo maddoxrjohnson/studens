@@ -578,7 +578,10 @@ export class TeacherService {
     });
   }
   private correctReview(submission: store.QuizSubmission): void {
-    if (!this.states.has(submission.classroom)) return;
+    const state = this.states.get(submission.classroom);
+    if (!state) return;
+    // A saved resume request was validated when it was queued. Neither recovery nor a repeat miss rebuilds it.
+    if (state.requests.some((r) => r.id === `resume:${submission.id}`)) return;
     this.resume(
       { classroom: submission.classroom, lesson: submission.lesson, submission_id: submission.id },
       true,
